@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ===== 로그인 / 가입 (처음 보이는 화면) ===== -->
+  <main id="auth-view" hidden>
+    <div class="auth-box">
+      <h1>Todo</h1>
+
+      <form id="login-form" class="card" autocomplete="on">
+        <h2 class="auth-title">로그인</h2>
+        <input id="login-email" name="email" type="email" placeholder="이메일" maxlength="255" autocomplete="username" lang="en" inputmode="email" autocapitalize="off" spellcheck="false" class="en-only" required>
+        <input id="login-password" name="password" type="password" placeholder="비밀번호" maxlength="128" autocomplete="current-password" lang="en" class="en-only" required>
+        <button type="submit">로그인</button>
+        <div class="error" id="login-error" role="alert"></div>
+        <div class="notice" id="login-notice"></div>
+      </form>
+
+      <form id="signup-form" class="card" autocomplete="on" hidden>
+        <h2 class="auth-title">회원가입</h2>
+        <input id="signup-email" name="email" type="email" placeholder="이메일" maxlength="255" autocomplete="username" lang="en" inputmode="email" autocapitalize="off" spellcheck="false" class="en-only" required>
+        <input id="signup-password" name="password" type="password" placeholder="비밀번호" maxlength="20" autocomplete="new-password" lang="en" class="en-only" aria-describedby="pw-rules" required>
+        <ul id="pw-rules" class="rules" aria-live="polite">
+          <li class="rules-title">비밀번호 규칙</li>
+          <li data-rule="length">8자 이상 20자 이하</li>
+          <li data-rule="letter">영문 포함</li>
+          <li data-rule="digit">숫자 포함</li>
+          <li data-rule="chars">영문과 숫자만 사용 (한글·공백·특수문자 불가)</li>
+        </ul>
+        <button type="submit">가입하기</button>
+        <div class="error" id="signup-error" role="alert"></div>
+      </form>
+
+      <p class="switch">
+        <span id="to-signup-wrap">계정이 없으신가요? <button type="button" id="to-signup" class="link">가입</button></span>
+        <span id="to-login-wrap" hidden>이미 계정이 있으신가요? <button type="button" id="to-login" class="link">로그인</button></span>
+      </p>
+    </div>
+  </main>
+
+  <!-- ===== 로그인 후 화면 ===== -->
+  <main id="app-view" hidden>
+    <header>
+      <div class="title-wrap">
+        <h1>Todo</h1>
+        <time id="clock" aria-label="현재 시간 (KST)"></time>
+      </div>
+      <div class="user-box">
+        <span id="user-email"></span>
+        <button type="button" id="logout" class="link">로그아웃</button>
+        <a href="/api" class="api-link" target="_blank" rel="noopener">API 문서</a>
+      </div>
+    </header>
+
+    <form id="add-form" class="card" autocomplete="off">
+      <input id="add-title" type="text" placeholder="할 일을 입력하세요" maxlength="500" required>
+      <div class="row">
+        <label>마감 (KST)
+          <input id="add-due" type="datetime-local">
+        </label>
+        <div class="tag-input" id="add-tags">
+          <span class="chips"></span>
+          <input type="text" list="tag-options" placeholder="태그 입력 후 Enter" maxlength="255">
+        </div>
+        <button type="submit">추가</button>
+      </div>
+    </form>
+
+    <section class="toolbar">
+      <input id="search" type="search" placeholder="할 일 검색">
+      <select id="tag-filter" aria-label="태그 필터"></select>
+      <div class="seg" role="group" aria-label="보기 방식">
+        <button type="button" data-view="list" class="on">목록</button>
+        <button type="button" data-view="group">태그별</button>
+      </div>
+    </section>
+
+    <section id="list"></section>
+    <datalist id="tag-options"></datalist>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

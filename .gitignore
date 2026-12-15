@@ -1,0 +1,12 @@
+node_modules/
+.env
+
+# SQLite DB and its companion files
+todo.db
+todo.db-wal
+todo.db-shm
+todo.db-journal
+*.db
+*.db-wal
+*.db-shm
+*.db-journal

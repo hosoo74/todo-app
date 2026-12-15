@@ -1,0 +1,349 @@
+openapi: 3.0.3
+info:
+  title: Todo API
+  version: 1.0.0
+  description: |
+    Todo 앱의 API입니다. (Express 백엔드 + Supabase: Auth와 Postgres)
+
+    데이터는 Supabase 클라우드 DB에 저장되며, 모든 표에 RLS(행 수준 보안)가 켜져 있어 로그인한 사용자 본인의 행만 읽고 쓸 수 있습니다.
+    화면은 이 API로만 요청하고 Supabase에 직접 접속하지 않습니다.
+
+    **사용 순서**
+    1. `POST /api/auth/signup`으로 가입합니다.
+    2. `POST /api/auth/login`으로 로그인합니다. 로그인하면 세션 쿠키(`sb-access`, `sb-refresh`)가 브라우저에 저장되어, 이 문서의 "Try it out"에서 다른 API도 바로 호출할 수 있습니다.
+    3. 할 일(`/api/todos`)과 태그(`/api/tags`)는 로그인한 사용자 본인의 것만 조회·수정할 수 있습니다.
+
+    **날짜/시간 규칙**
+    - 서버는 날짜와 시간을 UTC 기준 ISO 8601 형식으로 저장하고 돌려줍니다. (예: `2026-12-20T09:00:00.000Z`)
+    - `dueAt`을 시간대(오프셋) 없이 보내면 한국 시간(KST, UTC+9)으로 해석합니다. (예: `2026-12-20T18:00` = UTC 09:00)
+servers:
+  - url: /
+tags:
+  - name: auth
+    description: 회원가입 / 로그인 / 로그아웃 (이메일 + 비밀번호)
+  - name: todos
+    description: 할 일 (로그인한 사용자 본인 것만)
+  - name: tags
+    description: 태그 (로그인한 사용자 본인 것만)
+security:
+  - cookieAuth: []
+paths:
+  /api/auth/signup:
+    post:
+      tags: [auth]
+      summary: 회원가입
+      description: |
+        이메일과 비밀번호만으로 가입합니다. (이메일 인증은 아직 없습니다.)
+
+        - 같은 이메일은 먼저 가입한 사람이 사용합니다. 이미 있는 이메일이면 409를 돌려줍니다.
+        - 이메일은 앞뒤 공백을 지우고 소문자로 바꿔 비교하므로 `A@Test.com`과 `a@test.com`은 같은 이메일입니다.
+        - 비밀번호는 8~20자, 영문과 숫자를 모두 포함해야 하고 영문·숫자만 쓸 수 있습니다.
+        - 가입과 로그인은 Supabase Auth가 처리합니다. 비밀번호는 Supabase가 솔트를 붙여 해시(bcrypt)로 저장하므로 이 앱의 DB와 코드에는 비밀번호가 남지 않고, 비밀번호가 같아도 사용자마다 해시 값이 다릅니다.
+        - 가입만으로는 로그인되지 않습니다. 이어서 로그인 API를 호출하세요.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+            example: { email: user@example.com, password: abc12345 }
+      responses:
+        '201':
+          description: 가입 완료 (아직 로그인된 상태는 아님)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400':
+          description: 이메일 형식이 올바르지 않거나 비밀번호 규칙을 지키지 않음
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: 이미 가입된 이메일
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: 로그인
+      description: |
+        로그인하면 HttpOnly 세션 쿠키(`sb-access`, `sb-refresh`)가 설정됩니다. 토큰은 쿠키에만 있고 화면의 JavaScript는 읽을 수 없으며, 접근 토큰이 만료되면 서버가 갱신 쿠키로 자동 갱신합니다. 이 문서에서 "Try it out"으로 로그인하면 브라우저가 쿠키를 보관하므로 이후 다른 API도 그대로 호출할 수 있습니다.
+        이메일은 대소문자를 구분하지 않습니다.
+        실패하면 401을 돌려주며 `code`로 이유를 구분합니다. 가입되지 않은 이메일은 `EMAIL_NOT_FOUND`(화면에서 가입을 권유), 비밀번호가 틀리면 `WRONG_PASSWORD`입니다.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: 로그인 성공 (세션 쿠키 발급)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401':
+          description: 로그인 실패 (`code`가 `EMAIL_NOT_FOUND` 또는 `WRONG_PASSWORD`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                존재하지_않는_이메일:
+                  value: { error: 존재하지 않는 이메일입니다., code: EMAIL_NOT_FOUND }
+                비밀번호_오류:
+                  value: { error: 잘못된 로그인 정보입니다., code: WRONG_PASSWORD }
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: 로그아웃
+      description: 서버에서 현재 세션을 삭제하고 쿠키를 지웁니다.
+      security: []
+      responses:
+        '204': { description: 로그아웃 완료 (세션 삭제됨) }
+  /api/auth/me:
+    get:
+      tags: [auth]
+      summary: 현재 로그인한 사용자
+      responses:
+        '200':
+          description: 로그인한 사용자 정보
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/todos:
+    get:
+      tags: [todos]
+      summary: 할 일 목록
+      description: |
+        로그인한 사용자의 할 일만 돌려줍니다.
+
+        정렬 순서: 미완료 먼저 → 마감이 가까운 순 → 마감일이 없는 항목은 맨 뒤.
+        검색(`q`), 태그(`tag`, `untagged`), 완료 여부(`done`) 조건은 함께 쓸 수 있습니다.
+      parameters:
+        - name: q
+          in: query
+          description: 검색어 (제목에 포함된 글자로 검색)
+          schema: { type: string }
+        - name: tag
+          in: query
+          description: 이 이름의 태그가 붙은 할 일만 보기
+          schema: { type: string }
+        - name: untagged
+          in: query
+          description: "`true`이면 태그가 하나도 없는 할 일만 보기 (`tag`보다 우선)"
+          schema: { type: boolean }
+        - name: done
+          in: query
+          description: 완료 여부로 걸러 보기 (`true` 완료, `false` 미완료)
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: 할 일 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Todo' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [todos]
+      summary: 할 일 추가
+      description: |
+        제목은 필수이고 마감일과 태그는 선택입니다.
+        태그는 이름으로 보내며, 없는 태그는 자동으로 만들어지고 같은 이름은 한 번만 연결됩니다.
+        태그 이름은 10자 이내여야 합니다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoCreate' }
+            example:
+              title: 보고서 작성
+              dueAt: '2026-12-20T18:00'
+              tags: [업무, 중요]
+      responses:
+        '201':
+          description: 추가됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Todo' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/todos/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 할 일 번호
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [todos]
+      summary: 할 일 하나 조회
+      responses:
+        '200':
+          description: 해당 할 일
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Todo' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [todos]
+      summary: 할 일 수정 (완료 표시 포함)
+      description: |
+        바꾸려는 항목만 보내면 됩니다. 보내지 않은 항목은 그대로 유지됩니다.
+
+        - `isDone`: 완료 표시 / 해제
+        - `dueAt: null`: 마감일 지우기
+        - `tags`: 보낸 목록으로 태그 전체를 교체합니다. (빈 배열이면 태그가 모두 해제됩니다.)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TodoUpdate' }
+            example:
+              isDone: true
+      responses:
+        '200':
+          description: 수정됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Todo' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [todos]
+      summary: 할 일 삭제
+      description: 할 일과 태그 연결 정보를 함께 지웁니다. (태그 자체는 남습니다.)
+      responses:
+        '204': { description: 삭제됨 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/tags:
+    get:
+      tags: [tags]
+      summary: 태그 목록 (사용 개수 포함)
+      description: 로그인한 사용자가 만든 태그와, 각 태그가 붙은 할 일 개수, 태그가 없는 할 일 개수를 돌려줍니다.
+      responses:
+        '200':
+          description: 태그 목록과 "태그 없음" 개수
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tags:
+                    type: array
+                    items: { $ref: '#/components/schemas/TagWithCount' }
+                  untaggedCount:
+                    type: integer
+                    description: 태그가 하나도 없는 할 일 개수
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sb-access
+      description: 로그인(`POST /api/auth/login`) 때 발급되는 세션 쿠키 (Supabase 접근 토큰). 갱신용 `sb-refresh` 쿠키가 함께 발급됩니다.
+  responses:
+    Unauthorized:
+      description: 로그인하지 않았거나 세션이 만료됨
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequest:
+      description: 입력값이 올바르지 않음
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: 찾을 수 없음 (다른 사용자의 할 일도 이 응답을 받습니다)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          description: 이메일 (대소문자 구분 없음)
+        password:
+          type: string
+          minLength: 8
+          maxLength: 20
+          pattern: '^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8,20}$'
+          description: |
+            가입 시 규칙: 8~20자, 영문과 숫자를 모두 포함, 영문·숫자만 사용.
+            (로그인할 때는 규칙을 검사하지 않고 저장된 값과 비교만 합니다.)
+    User:
+      type: object
+      properties:
+        id: { type: integer, description: 사용자 번호 }
+        email: { type: string, description: 소문자로 저장된 이메일 }
+    Error:
+      type: object
+      properties:
+        error: { type: string, description: 오류 내용 }
+        code: { type: string, description: 이유 구분 코드 (로그인 실패 때만. EMAIL_NOT_FOUND / WRONG_PASSWORD) }
+    Tag:
+      type: object
+      properties:
+        id: { type: integer, description: 태그 번호 }
+        name: { type: string, maxLength: 255, description: 태그 이름 }
+    TagWithCount:
+      allOf:
+        - $ref: '#/components/schemas/Tag'
+        - type: object
+          properties:
+            todoCount: { type: integer, description: 이 태그가 붙은 할 일 개수 }
+    Todo:
+      type: object
+      properties:
+        id: { type: integer, description: 할 일 번호 }
+        title: { type: string, description: 제목 }
+        isDone: { type: boolean, description: 완료 여부 }
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 마감일 (UTC). 없으면 null
+        createdAt: { type: string, format: date-time, description: 만든 시각 (UTC) }
+        updatedAt: { type: string, format: date-time, description: 마지막 수정 시각 (UTC) }
+        tags:
+          type: array
+          description: 붙은 태그
+          items: { $ref: '#/components/schemas/Tag' }
+    TodoCreate:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, description: 제목 (필수) }
+        dueAt:
+          type: string
+          nullable: true
+          description: 마감일 (ISO 8601). 시간대 없이 보내면 한국 시간(KST)으로 해석합니다.
+        tags:
+          type: array
+          description: 태그 이름 목록. 각 이름은 10자 이내(넘으면 400). 없는 태그는 새로 만들고 같은 이름은 한 번만 연결합니다.
+          items: { type: string, maxLength: 10 }
+    TodoUpdate:
+      type: object
+      properties:
+        title: { type: string, description: 새 제목 }
+        isDone: { type: boolean, description: 완료 여부 }
+        dueAt:
+          type: string
+          nullable: true
+          description: 새 마감일 (ISO 8601). 시간대 없이 보내면 한국 시간(KST)으로 해석합니다. `null`이면 마감일을 지웁니다.
+        tags:
+          type: array
+          description: 태그 전체를 이 목록으로 교체합니다. 각 이름은 10자 이내(넘으면 400).
+          items: { type: string, maxLength: 10 }
