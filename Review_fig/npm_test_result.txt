@@ -1,0 +1,26 @@
+
+> todo-app@1.0.0 test
+> node --test test/
+
+✔ signup rules: email format and password 8-20 chars, letters + digits only (1514.207ms)
+✔ same email cannot sign up twice (case/space insensitive); signup does not log in (5.4802ms)
+✔ login: wrong password vs unknown email are told apart; email is case-insensitive (15.3786ms)
+✔ session cookies are HttpOnly + SameSite=Lax; tokens never appear in a response body (3.8625ms)
+✔ protected routes need login; garbage / forged cookies are rejected (9.3198ms)
+✔ expired access token is refreshed with the refresh cookie; logout revokes the session (10.3818ms)
+✔ todo CRUD, KST input stored as UTC, ordering, filters (80.3374ms)
+✔ input validation: empty title, bad date, tag longer than 10 chars, bad id (13.7947ms)
+✔ user B can never read, change, delete or claim user A todos (80.5691ms)
+✔ cross-site style requests (text/plain, form) cannot create todos (7.9068ms)
+✔ RLS: anon has no access; a user sees only own rows; spoofed inserts / owner changes are refused (23.8438ms)
+✔ every public table has RLS enabled and forced, and no function runs as security definer except email_exists (2.1479ms)
+✔ secret / service_role keys are refused as the client key (0.8127ms)
+✔ front end code never calls Supabase; backend never uses a service_role key (4.4206ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2193.7149
